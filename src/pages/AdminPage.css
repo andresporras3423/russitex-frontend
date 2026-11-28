@@ -248,3 +248,9 @@
   .admin-page .info-form .detalle-fila input:nth-child(2) { grid-column: 1; }
   .admin-page .info-form .detalle-fila .quitar { grid-row: 1 / span 2; grid-column: 2; }
 }
+
+/* Dashboard de Power BI: el iframe ocupa todo el ancho y conserva la
+   proporción del informe (16:9 más la barra inferior de Power BI). */
+.admin-page .dashboard-marco { position: relative; width: 100%; aspect-ratio: 16 / 9.6; border: 1px solid var(--borde, #e5e0d8); border-radius: 10px; overflow: hidden; background: #fff; }
+.admin-page .dashboard-marco iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.admin-page .dashboard-abrir { display: inline-block; margin-top: 0.8rem; font-size: 0.88rem; color: var(--gris-calido); text-decoration: underline; }

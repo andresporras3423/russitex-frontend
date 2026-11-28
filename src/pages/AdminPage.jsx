@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import SiteHeader from '../components/SiteHeader'
 import SiteFooter from '../components/SiteFooter'
 import { useAuth } from '../context/useAuth'
-import { IcoImagen, IcoEtiqueta, IcoPedidos, IcoUsuario, IcoInfo } from './adminIcons'
+import { IcoImagen, IcoEtiqueta, IcoPedidos, IcoUsuario, IcoInfo, IcoGrafica } from './adminIcons'
 import './AdminPage.css'
 import { fechaCorta, fechaHora } from '../lib/fechas'
 import { direccionCompleta } from '../lib/localidades'
@@ -11,7 +11,7 @@ import { CAT_LABELS } from '../lib/categorias'
 
 // Panel de administrador (diseño version2: russitex-admin.html).
 // Rutas: /admin/imagenes, /admin/imagenes/<id>, /admin/estado,
-//        /admin/pedidos, /admin/pedidos/<referencia>.
+//        /admin/pedidos, /admin/pedidos/<referencia>, /admin/dashboard.
 // El backend (/api/admin) solo deja pasar los correos de ADMIN_EMAILS.
 
 const API_URL = import.meta.env.VITE_API_URL
@@ -129,6 +129,7 @@ export default function AdminPage() {
               <button className={`admin-item ${seccion === 'estado' ? 'active' : ''}`} onClick={() => ir('estado')}><IcoEtiqueta /> Estado del producto</button>
               <button className={`admin-item ${seccion === 'info' ? 'active' : ''}`} onClick={() => ir('info')}><IcoInfo /> Información del producto</button>
               <button className={`admin-item ${seccion === 'pedidos' ? 'active' : ''}`} onClick={() => ir('pedidos')}><IcoPedidos /> Pedidos</button>
+              <button className={`admin-item ${seccion === 'dashboard' ? 'active' : ''}`} onClick={() => ir('dashboard')}><IcoGrafica /> Dashboard de ventas</button>
             </div>
           </aside>
 
@@ -155,6 +156,7 @@ export default function AdminPage() {
             {seccion === 'estado' && <EstadoProductos token={token} productos={productos} setProductos={setProductos} toast={toast} />}
             {seccion === 'pedidos' && !detalle && <ListaPedidos token={token} onVer={(ref) => ir(`pedidos/${encodeURIComponent(ref)}`)} />}
             {seccion === 'pedidos' && detalle && <DetallePedido token={token} referencia={decodeURIComponent(detalle)} toast={toast} onVolver={() => ir('pedidos')} />}
+            {seccion === 'dashboard' && <Dashboard token={token} />}
           </div>
         </div>
       )}
@@ -830,6 +832,42 @@ function DetallePedido({ token, referencia, toast, onVolver }) {
           </div>
         </div>
       </div>
+    </>
+  )
+}
+
+// ------------------------------------------------------------
+// 4. Dashboard de Power BI
+// ------------------------------------------------------------
+// El enlace (de "Publicar en la web") lo guarda el backend en POWERBI_URL y
+// solo se lo da a administradores: así no queda en el código público.
+function Dashboard({ token }) {
+  const [url, setUrl] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let activo = true
+    api(token, '/dashboard').then((r) => {
+      if (!activo) return
+      if (r.ok) setUrl(r.datos.url)
+      else setError(r.datos.error || 'No se pudo cargar el dashboard.')
+    })
+    return () => { activo = false }
+  }, [token])
+
+  return (
+    <>
+      <h1 className="sec-title">Dashboard de ventas</h1>
+      <p className="sec-sub">Ventas de Alegra en Power BI. Los datos se actualizan según la programación del informe en Power BI.</p>
+      {error && <div className="admin-error">{error}</div>}
+      {!error && !url && <p className="cargando">Cargando dashboard…</p>}
+      {url && (
+        <>
+          <div className="dashboard-marco">
+            <iframe title="Dashboard de ventas Russitex" src={url} allowFullScreen />
+          </div>
+          <a className="dashboard-abrir" href={url} target="_blank" rel="noopener noreferrer">Abrir en una pestaña nueva</a>
+        </>
+      )}
     </>
   )
 }
