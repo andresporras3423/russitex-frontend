@@ -11,7 +11,7 @@ const API_URL = import.meta.env.VITE_API_URL
 
 const WA_POR_DEFECTO = 'https://wa.me/573138909118'
 
-const SALUDO = '¡Hola! Soy el asistente de Russitex. Cuéntame qué vas a confeccionar y te ayudo a elegir el material, o pregúntame por precios, envíos y horarios. 🧵'
+const SALUDO = '¡Hola! Soy Rusti, el asistente de Russitex. Cuéntame qué vas a confeccionar y te ayudo a elegir el material, o pregúntame por precios, envíos y horarios. 🧵'
 
 const SUGERENCIAS = [
   '¿Qué forro uso para una chaqueta?',
@@ -125,11 +125,11 @@ export default function FloatingActions() {
             type="button"
             className="fab-btn ic-asist"
             onClick={alternarChat}
-            aria-label="Asistente Russitex"
+            aria-label="Rusti, asistente de Russitex"
             aria-expanded={abierto}
           >
             <span dangerouslySetInnerHTML={{ __html: ICON_BOT }} />
-            <span className="fab-tip">Asistente · al instante</span>
+            <span className="fab-tip">Rusti · al instante</span>
           </button>
         </span>
         <span className="fab-enter" style={{ animationDelay: '.3s' }}>
@@ -140,12 +140,12 @@ export default function FloatingActions() {
         </span>
       </div>
 
-      <div className={`chat-panel ${abierto ? 'open' : ''}`} role="dialog" aria-label="Asistente Russitex" aria-hidden={!abierto}>
+      <div className={`chat-panel ${abierto ? 'open' : ''}`} role="dialog" aria-label="Rusti, asistente de Russitex" aria-hidden={!abierto}>
         <div className="chat-header">
           <div className="chat-avatar" dangerouslySetInnerHTML={{ __html: ICON_BOT }} />
           <div className="chat-header-info">
-            <h3>Asistente Russitex</h3>
-            <p>Respuestas al instante</p>
+            <h3>Rusti</h3>
+            <p>Asistente de Russitex</p>
           </div>
           <button type="button" className="chat-close" onClick={cerrarChat} aria-label="Cerrar chat">
             <span dangerouslySetInnerHTML={{ __html: ICON_CHAT_CLOSE }} />
