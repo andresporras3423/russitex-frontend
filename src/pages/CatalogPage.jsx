@@ -101,12 +101,12 @@ export default function CatalogPage() {
 
   const visible = useMemo(() => {
     const term = searchTerm.toLowerCase().trim()
-    let list = productos.filter((p) => (activeCat === 'todos' || p.cat === activeCat) && p.name.toLowerCase().includes(term))
+    let list = productos.filter((p) => (activeCat === 'todos' || p.cat === activeCat) && (availOnly ? p.disponible : true) && p.name.toLowerCase().includes(term))
     if (sortOrder === 'price-asc') list = [...list].sort((a, b) => a.price - b.price)
     else if (sortOrder === 'price-desc') list = [...list].sort((a, b) => b.price - a.price)
     else if (sortOrder === 'name-asc') list = [...list].sort((a, b) => a.name.localeCompare(b.name))
     return list
-  }, [productos, activeCat, searchTerm, sortOrder])
+  }, [productos, activeCat, searchTerm, sortOrder, availOnly])
 
   const showPromos = activeCat === 'todos' && searchTerm === ''
   const hasFilters = activeCat !== 'todos' || searchTerm !== '' || sortOrder !== 'default'
