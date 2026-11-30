@@ -117,3 +117,5 @@
 .chat-propuesta-btn { align-self:flex-start; margin-top:.35rem; padding:.4rem .9rem; border:none; border-radius:999px; background:var(--azul); color:#fff; font-size:.8rem; font-weight:600; cursor:pointer; transition:background .2s; }
 .chat-propuesta-btn:hover:not(:disabled) { background:var(--azul-oscuro); }
 .chat-propuesta-btn:disabled { background:var(--azul-claro); color:var(--azul-oscuro); cursor:default; }
+.chat-propuesta-btn.quitar:not(:disabled) { background:#b4453a; }
+.chat-propuesta-btn.quitar:hover:not(:disabled) { background:#8f3229; }

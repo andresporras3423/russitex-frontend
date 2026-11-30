@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTiendaInfo } from '../hooks/useTiendaInfo'
 import { useChat } from '../context/useChat'
-import { useCart } from '../context/useCart'
+import { useCart, claveLinea } from '../context/useCart'
 import { useAuth } from '../context/useAuth'
 import { CATEGORIAS } from '../lib/categorias'
 import {
@@ -83,20 +83,35 @@ const money = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`
 
 // Tarjeta de una propuesta de Rusti: qué, cuánto y el total, con el botón.
 // Precio y total vienen del catálogo (los calculó el backend, no el modelo).
-function TarjetaPropuesta({ propuesta, agregada, onAgregar }) {
+// tipo 'agregar' (o sin tipo, respuestas viejas) o 'cambiar' (cantidad nueva / quitar).
+// `enCarrito`: para un cambio, si la línea sigue en el carrito (el cliente
+// pudo quitarla a mano después de que Rusti propuso el cambio).
+function TarjetaPropuesta({ propuesta, aplicada, enCarrito, onAplicar }) {
   const { producto, variante, cantidad, subtotal } = propuesta
+  const esCambio = propuesta.tipo === 'cambiar'
+  const quitar = esCambio && cantidad === 0
   // La unidad puede venir como "Metro" o "Por metro": se muestra "$10.000 por metro".
   const u = String(producto.unidad || '').trim().toLowerCase()
   const unidad = ` · ${money(producto.precio)}${u ? (u.startsWith('por ') ? ` ${u}` : ` por ${u}`) : ' c/u'}`
+
+  let boton = 'Agregar al carrito', hecho = '✓ Agregado'
+  if (quitar) { boton = 'Quitar del carrito'; hecho = '✓ Quitado' }
+  else if (esCambio) { boton = 'Aplicar cambio'; hecho = '✓ Cambiado' }
+  const perdida = esCambio && !aplicada && !enCarrito
+
   return (
     <div className="chat-propuesta">
       {producto.imagen && <img src={producto.imagen} alt="" className="chat-propuesta-img" />}
       <div className="chat-propuesta-info">
         <div className="chat-propuesta-nombre">{producto.nombre}{variante ? ` — ${variante.nombre}` : ''}</div>
-        <div className="chat-propuesta-detalle">Cantidad: {cantidad}{unidad}</div>
-        <div className="chat-propuesta-total">Total: {money(subtotal)}</div>
-        <button type="button" className="chat-propuesta-btn" onClick={onAgregar} disabled={agregada}>
-          {agregada ? '✓ Agregado' : 'Agregar al carrito'}
+        {quitar
+          ? <div className="chat-propuesta-detalle">Quitar del carrito (tiene {propuesta.cantidadActual})</div>
+          : <div className="chat-propuesta-detalle">
+              Cantidad: {esCambio ? `${propuesta.cantidadActual} → ${cantidad}` : cantidad}{unidad}
+            </div>}
+        {!quitar && <div className="chat-propuesta-total">{esCambio ? 'Nuevo total' : 'Total'}: {money(subtotal)}</div>}
+        <button type="button" className={`chat-propuesta-btn${quitar ? ' quitar' : ''}`} onClick={onAplicar} disabled={aplicada || perdida}>
+          {aplicada ? hecho : perdida ? 'Ya no está en el carrito' : boton}
         </button>
       </div>
     </div>
@@ -111,15 +126,25 @@ function TarjetaPropuesta({ propuesta, agregada, onAgregar }) {
 export default function FloatingActions() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { items, agregar } = useCart()
-  // Tarjetas ya agregadas ("<mensaje>-<tarjeta>"), para mostrar "✓ Agregado".
+  const { items, agregar, cambiarCantidad, quitar } = useCart()
+  // Tarjetas ya aplicadas ("<mensaje>-<tarjeta>"), para mostrar "✓ Agregado" / "✓ Cambiado".
   const [agregadas, setAgregadas] = useState(() => new Set())
 
-  // Solo aquí entra al carrito algo que propuso el bot: cuando el cliente toca
-  // el botón. Es el mismo agregar() de la ficha del producto.
-  function agregarPropuesta(clave, { producto, cantidad, variante }) {
+  // ¿Sigue en el carrito la línea de esta propuesta? (producto + variante)
+  const lineaDe = ({ producto, variante }) => claveLinea(producto.id, variante?.id)
+  const estaEnCarrito = (p) => items.some((l) => l.clave === lineaDe(p))
+
+  // Solo aquí cambia el carrito por algo que propuso el bot: cuando el cliente
+  // toca el botón. Son las mismas funciones de la ficha y de la página del carrito.
+  function aplicarPropuesta(clave, p) {
     if (agregadas.has(clave)) return
-    agregar(producto, cantidad, variante)
+    if (p.tipo === 'cambiar') {
+      if (!estaEnCarrito(p)) return
+      if (p.cantidad === 0) quitar(lineaDe(p))
+      else cambiarCantidad(lineaDe(p), p.cantidad)
+    } else {
+      agregar(p.producto, p.cantidad, p.variante)
+    }
     setAgregadas((s) => new Set(s).add(clave))
   }
   const { token } = useAuth()
@@ -185,8 +210,15 @@ export default function FloatingActions() {
           messages: historial.map(({ role, content, propuestas }, i) => ({
             role,
             content: propuestas?.length
-              ? `${content}\n\n[Tarjetas mostradas: ${propuestas.map((p, j) =>
-                `${p.cantidad} × ${p.producto.nombre}${p.variante ? ` (${p.variante.nombre})` : ''} — ${agregadas.has(`${i}-${j}`) ? 'el cliente la agregó al carrito' : 'el cliente no la agregó'}`).join('; ')}]`
+              ? `${content}\n\n[Tarjetas mostradas: ${propuestas.map((p, j) => {
+                const nombre = `${p.producto.nombre}${p.variante ? ` (${p.variante.nombre})` : ''}`
+                const hecha = agregadas.has(`${i}-${j}`)
+                if (p.tipo === 'cambiar') {
+                  const que = p.cantidad === 0 ? `quitar ${nombre}` : `cambiar ${nombre} de ${p.cantidadActual} a ${p.cantidad}`
+                  return `${que} — ${hecha ? 'el cliente lo aplicó' : 'el cliente no lo aplicó'}`
+                }
+                return `${p.cantidad} × ${nombre} — ${hecha ? 'el cliente la agregó al carrito' : 'el cliente no la agregó'}`
+              }).join('; ')}]`
               : content,
           })),
           contexto: {
@@ -273,8 +305,8 @@ export default function FloatingActions() {
                   ? <div className="msg-bubble">{m.content}</div>
                   : <div className="msg-bubble" dangerouslySetInnerHTML={{ __html: formatearMensaje(m.content) }} />}
                 {m.propuestas?.map((p, j) => (
-                  <TarjetaPropuesta key={j} propuesta={p} agregada={agregadas.has(`${i}-${j}`)}
-                    onAgregar={() => agregarPropuesta(`${i}-${j}`, p)} />
+                  <TarjetaPropuesta key={j} propuesta={p} aplicada={agregadas.has(`${i}-${j}`)}
+                    enCarrito={estaEnCarrito(p)} onAplicar={() => aplicarPropuesta(`${i}-${j}`, p)} />
                 ))}
                 <div className="msg-time">{m.time}</div>
               </div>
