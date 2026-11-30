@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTiendaInfo } from '../hooks/useTiendaInfo'
 import { useChat } from '../context/useChat'
+import { useCart } from '../context/useCart'
+import { useAuth } from '../context/useAuth'
 import {
   ICON_BOT, ICON_USER, ICON_WA_FLOAT, ICON_CHAT_CLOSE, ICON_SEND_PLANE,
 } from '../pages/catalogIcons'
@@ -38,6 +40,26 @@ function formatearMensaje(texto) {
     .replace(/\n/g, '<br>')
 }
 
+// Qué página está viendo el cliente, sacado de la URL. Solo tipo e id: el
+// backend busca el nombre y el precio en el catálogo, así nadie puede meter
+// texto inventado en el prompt del bot.
+const PAGINAS = {
+  '/': 'inicio', '/catalogo': 'catalogo', '/carrito': 'carrito', '/checkout': 'checkout',
+  '/asesoria': 'asesoria', '/contacto': 'contacto', '/preguntas-frecuentes': 'faq',
+}
+
+function paginaActual({ pathname, search }) {
+  const producto = pathname.match(/^\/producto\/([^/]+)/)
+  if (producto) return { tipo: 'producto', productoId: decodeURIComponent(producto[1]) }
+  if (pathname.startsWith('/mi-cuenta')) return { tipo: 'cuenta' }
+  const tipo = PAGINAS[pathname] || 'otra'
+  if (tipo === 'catalogo') {
+    const categoria = new URLSearchParams(search).get('cat')
+    if (categoria) return { tipo, categoria }
+  }
+  return { tipo }
+}
+
 /**
  * Botones flotantes (asistente + WhatsApp) y panel de chat.
  * Se monta una sola vez en App.jsx, así aparece en todas las páginas
@@ -45,6 +67,9 @@ function formatearMensaje(texto) {
  */
 export default function FloatingActions() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { items } = useCart()
+  const { token } = useAuth()
   const tienda = useTiendaInfo()
   const waLink = tienda.whatsapp_link || WA_POR_DEFECTO
 
@@ -92,13 +117,27 @@ export default function FloatingActions() {
     try {
       // Va contra nuestro backend, no contra la API del modelo: allí se arma
       // el prompt con los precios reales de Alegra y los datos de tienda_info.
+      // Con el contexto el bot entiende "¿esto sirve para...?" o "¿cuánto
+      // llevo?". Del carrito van solo ids, variante y cantidad (sin precios);
+      // del cliente, solo el token de sesión: el backend averigua quién es.
       const res = await fetch(`${API_URL}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: historial.map(({ role, content }) => ({ role, content })) }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          messages: historial.map(({ role, content }) => ({ role, content })),
+          contexto: {
+            pagina: paginaActual(location),
+            carrito: items.map((i) => ({
+              productoId: i.productoId, cantidad: i.cantidad, variante: i.variante?.nombre || null,
+            })),
+          },
+        }),
       })
       const data = await res.json()
-      if (res.status === 429) {
+      if (!res.ok && data.error) {
         setMensajes((m) => [...m, { role: 'assistant', content: data.error, time: getTime() }])
         return
       }
