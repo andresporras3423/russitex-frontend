@@ -46,7 +46,8 @@ function enlazar(html) {
 // El bot responde en markdown ligero. Convertimos solo negrita, cursiva,
 // viñetas, saltos y enlaces internos: nada que permita inyectar HTML arbitrario.
 function formatearMensaje(texto) {
-  return enlazar(String(texto)
+  // Por si el bot copia la anotación interna "[Tarjetas mostradas: ...]".
+  return enlazar(String(texto).replace(/\s*\[Tarjetas mostradas:[^\]]*\]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;'))
@@ -78,6 +79,30 @@ function paginaActual({ pathname, search }) {
   return { tipo }
 }
 
+const money = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`
+
+// Tarjeta de una propuesta de Rusti: qué, cuánto y el total, con el botón.
+// Precio y total vienen del catálogo (los calculó el backend, no el modelo).
+function TarjetaPropuesta({ propuesta, agregada, onAgregar }) {
+  const { producto, variante, cantidad, subtotal } = propuesta
+  // La unidad puede venir como "Metro" o "Por metro": se muestra "$10.000 por metro".
+  const u = String(producto.unidad || '').trim().toLowerCase()
+  const unidad = ` · ${money(producto.precio)}${u ? (u.startsWith('por ') ? ` ${u}` : ` por ${u}`) : ' c/u'}`
+  return (
+    <div className="chat-propuesta">
+      {producto.imagen && <img src={producto.imagen} alt="" className="chat-propuesta-img" />}
+      <div className="chat-propuesta-info">
+        <div className="chat-propuesta-nombre">{producto.nombre}{variante ? ` — ${variante.nombre}` : ''}</div>
+        <div className="chat-propuesta-detalle">Cantidad: {cantidad}{unidad}</div>
+        <div className="chat-propuesta-total">Total: {money(subtotal)}</div>
+        <button type="button" className="chat-propuesta-btn" onClick={onAgregar} disabled={agregada}>
+          {agregada ? '✓ Agregado' : 'Agregar al carrito'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /**
  * Botones flotantes (asistente + WhatsApp) y panel de chat.
  * Se monta una sola vez en App.jsx, así aparece en todas las páginas
@@ -86,7 +111,17 @@ function paginaActual({ pathname, search }) {
 export default function FloatingActions() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { items } = useCart()
+  const { items, agregar } = useCart()
+  // Tarjetas ya agregadas ("<mensaje>-<tarjeta>"), para mostrar "✓ Agregado".
+  const [agregadas, setAgregadas] = useState(() => new Set())
+
+  // Solo aquí entra al carrito algo que propuso el bot: cuando el cliente toca
+  // el botón. Es el mismo agregar() de la ficha del producto.
+  function agregarPropuesta(clave, { producto, cantidad, variante }) {
+    if (agregadas.has(clave)) return
+    agregar(producto, cantidad, variante)
+    setAgregadas((s) => new Set(s).add(clave))
+  }
   const { token } = useAuth()
   const tienda = useTiendaInfo()
   const waLink = tienda.whatsapp_link || WA_POR_DEFECTO
@@ -145,7 +180,15 @@ export default function FloatingActions() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          messages: historial.map(({ role, content }) => ({ role, content })),
+          // A las respuestas con tarjetas se les anota qué se mostró y si el
+          // cliente lo agregó: así el bot no vuelve a proponer lo mismo.
+          messages: historial.map(({ role, content, propuestas }, i) => ({
+            role,
+            content: propuestas?.length
+              ? `${content}\n\n[Tarjetas mostradas: ${propuestas.map((p, j) =>
+                `${p.cantidad} × ${p.producto.nombre}${p.variante ? ` (${p.variante.nombre})` : ''} — ${agregadas.has(`${i}-${j}`) ? 'el cliente la agregó al carrito' : 'el cliente no la agregó'}`).join('; ')}]`
+              : content,
+          })),
           contexto: {
             pagina: paginaActual(location),
             carrito: items.map((i) => ({
@@ -160,7 +203,9 @@ export default function FloatingActions() {
         return
       }
       const respuesta = data.content?.[0]?.text || 'Lo siento, hubo un error. Intenta de nuevo.'
-      setMensajes((m) => [...m, { role: 'assistant', content: respuesta, time: getTime() }])
+      // propuestas: tarjetas "Agregar al carrito" que validó el backend con el catálogo.
+      const propuestas = Array.isArray(data.propuestas) ? data.propuestas : []
+      setMensajes((m) => [...m, { role: 'assistant', content: respuesta, time: getTime(), propuestas }])
     } catch {
       setMensajes((m) => [...m, { role: 'assistant', content: 'Error de conexión. Por favor intenta de nuevo.', time: getTime() }])
     } finally {
@@ -227,6 +272,10 @@ export default function FloatingActions() {
                 {m.role === 'user'
                   ? <div className="msg-bubble">{m.content}</div>
                   : <div className="msg-bubble" dangerouslySetInnerHTML={{ __html: formatearMensaje(m.content) }} />}
+                {m.propuestas?.map((p, j) => (
+                  <TarjetaPropuesta key={j} propuesta={p} agregada={agregadas.has(`${i}-${j}`)}
+                    onAgregar={() => agregarPropuesta(`${i}-${j}`, p)} />
+                ))}
                 <div className="msg-time">{m.time}</div>
               </div>
             </div>
