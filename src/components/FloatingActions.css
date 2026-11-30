@@ -102,3 +102,7 @@
 @media (max-width: 460px) {
   .chat-panel { top:0; left:0; right:0; width:auto; }
 }
+
+/* Enlaces internos que pone Rusti en sus respuestas (ver enlazar()). */
+.msg-bubble .msg-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.msg-bubble .msg-link:hover { opacity: 0.8; }

@@ -4,6 +4,7 @@ import { useTiendaInfo } from '../hooks/useTiendaInfo'
 import { useChat } from '../context/useChat'
 import { useCart } from '../context/useCart'
 import { useAuth } from '../context/useAuth'
+import { CATEGORIAS } from '../lib/categorias'
 import {
   ICON_BOT, ICON_USER, ICON_WA_FLOAT, ICON_CHAT_CLOSE, ICON_SEND_PLANE,
 } from '../pages/catalogIcons'
@@ -25,13 +26,30 @@ function getTime() {
   return new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
 }
 
+// Rutas internas que el bot puede enlazar. Debe coincidir con la lista de
+// la guía del bot (russitex-backend/services/guiaWeb.js). Cualquier otra
+// ruta o dirección externa se muestra como texto, sin enlace.
+const RUTA_CHAT = new RegExp(
+  '^/(?:catalogo(?:\\?cat=(?:' + CATEGORIAS.map((c) => c.key).join('|') + '))?' +
+  '|producto/\\d+|carrito|checkout|login|mi-cuenta(?:/(?:pedidos|direcciones|detalles))?' +
+  '|asesoria|contacto|preguntas-frecuentes|politica-de-envios|cambios-y-devoluciones)$'
+)
+
+// [texto](/ruta) → enlace solo si la ruta está en la lista; si no, queda el texto.
+// Se aplica después de escapar el HTML, así el texto no puede traer etiquetas,
+// y la ruta ya pasó la expresión regular (sin comillas ni espacios).
+function enlazar(html) {
+  return html.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,120})\)/g, (_, texto, ruta) =>
+    RUTA_CHAT.test(ruta) ? `<a href="${ruta}" data-ruta="${ruta}" class="msg-link">${texto}</a>` : texto)
+}
+
 // El bot responde en markdown ligero. Convertimos solo negrita, cursiva,
-// viñetas y saltos: nada que permita inyectar HTML arbitrario.
+// viñetas, saltos y enlaces internos: nada que permita inyectar HTML arbitrario.
 function formatearMensaje(texto) {
-  return String(texto)
+  return enlazar(String(texto)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+    .replace(/>/g, '&gt;'))
     .replace(/\r\n/g, '\n')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
@@ -150,6 +168,16 @@ export default function FloatingActions() {
     }
   }
 
+  // Los enlaces del bot navegan dentro de la web (sin recargar la página).
+  // En el celular el panel tapa la pantalla, así que se cierra para ver la página.
+  function clicEnMensajes(e) {
+    const a = e.target.closest('a[data-ruta]')
+    if (!a) return
+    e.preventDefault()
+    navigate(a.dataset.ruta)
+    if (window.matchMedia('(max-width: 640px)').matches) cerrarChat()
+  }
+
   function irAlFormulario(e) {
     e.preventDefault()
     cerrarChat()
@@ -191,7 +219,7 @@ export default function FloatingActions() {
           </button>
         </div>
 
-        <div className="chat-messages" ref={mensajesRef}>
+        <div className="chat-messages" ref={mensajesRef} onClick={clicEnMensajes}>
           {mensajes.map((m, i) => (
             <div className={`msg ${m.role === 'user' ? 'user' : 'bot'}`} key={i}>
               <div className="msg-avatar" dangerouslySetInnerHTML={{ __html: m.role === 'user' ? ICON_USER : ICON_BOT }} />
