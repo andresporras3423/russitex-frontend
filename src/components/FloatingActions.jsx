@@ -238,6 +238,13 @@ export default function FloatingActions() {
       // propuestas: tarjetas "Agregar al carrito" que validó el backend con el catálogo.
       const propuestas = Array.isArray(data.propuestas) ? data.propuestas : []
       setMensajes((m) => [...m, { role: 'assistant', content: respuesta, time: getTime(), propuestas }])
+      // navegar: el cliente pidió ir a una página ("vamos a pagar"). El backend
+      // ya validó la ruta; se revisa otra vez con la misma lista de los enlaces.
+      if (typeof data.navegar === 'string' && RUTA_CHAT.test(data.navegar)) {
+        navigate(data.navegar)
+        // En el celular el chat tapa la página: se cierra, igual que al tocar un enlace.
+        if (window.matchMedia('(max-width: 640px)').matches) cerrarChat()
+      }
     } catch {
       setMensajes((m) => [...m, { role: 'assistant', content: 'Error de conexión. Por favor intenta de nuevo.', time: getTime() }])
     } finally {
